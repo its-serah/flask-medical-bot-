@@ -134,3 +134,4 @@ keys/
 *.p12
 config.json
 secrets.json
+logs/
