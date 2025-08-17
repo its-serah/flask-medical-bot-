@@ -1,0 +1,53 @@
+# HuggingFace Spaces Dockerfile (CPU-only version)
+FROM python:3.10-slim
+
+# Set environment variables
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    LOAD_IN_4BIT=false \
+    DEVICE_MAP=cpu \
+    USE_CPU_ONLY=true
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    git \
+    wget \
+    curl \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# Set work directory
+WORKDIR /app
+
+# Install PyTorch CPU version
+RUN pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+
+# Copy requirements and install dependencies (modified for CPU)
+COPY requirements.txt .
+RUN pip install flask flask-cors jinja2 werkzeug gunicorn \
+    transformers accelerate safetensors \
+    numpy pandas requests psutil tqdm python-dotenv
+
+# Copy application code
+COPY . .
+
+# Create necessary directories
+RUN mkdir -p logs static/uploads templates model_cache \
+    && chmod -R 755 /app
+
+# Create non-root user for security
+RUN useradd --create-home --shell /bin/bash medbot \
+    && chown -R medbot:medbot /app
+USER medbot
+
+# Expose port
+EXPOSE 7860
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:7860/health || exit 1
+
+# Command for HuggingFace Spaces (port 7860)
+CMD ["gunicorn", "--bind", "0.0.0.0:7860", "--workers", "1", "--threads", "2", "--timeout", "300", "app:app"]
