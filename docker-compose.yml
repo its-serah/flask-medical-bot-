@@ -1,0 +1,75 @@
+version: '3.8'
+
+services:
+  medbot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: medbot-app
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - FLASK_APP=app.py
+      - FLASK_ENV=production
+      - MODEL_CACHE_DIR=/app/model_cache
+      - MAX_WORKERS=2
+      - TIMEOUT=120
+    volumes:
+      - ./logs:/app/logs
+      - ./model_cache:/app/model_cache
+      - ./static/uploads:/app/static/uploads
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+        limits:
+          memory: 16G
+    networks:
+      - medbot-network
+
+  # Optional: Redis for caching (uncomment if needed)
+  # redis:
+  #   image: redis:7-alpine
+  #   container_name: medbot-redis
+  #   restart: unless-stopped
+  #   ports:
+  #     - "6379:6379"
+  #   volumes:
+  #     - redis_data:/data
+  #   networks:
+  #     - medbot-network
+
+  # Optional: Nginx reverse proxy (uncomment if needed)
+  # nginx:
+  #   image: nginx:alpine
+  #   container_name: medbot-nginx
+  #   restart: unless-stopped
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #   volumes:
+  #     - ./nginx.conf:/etc/nginx/nginx.conf:ro
+  #     - ./ssl:/etc/nginx/ssl:ro
+  #   depends_on:
+  #     - medbot
+  #   networks:
+  #     - medbot-network
+
+networks:
+  medbot-network:
+    driver: bridge
+
+volumes:
+  # redis_data:  # Uncomment if using Redis
+  model_cache:
+  app_logs:
